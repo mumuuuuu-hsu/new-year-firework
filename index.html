@@ -1,0 +1,518 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>跨年煙火互動網頁（含倒數計時與可對齊小羊背景）</title>
+  <style>
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: radial-gradient(circle at 50% 100%, #121a36 0%, #070913 70%);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans TC", sans-serif;
+      color: #ffffff;
+      user-select: none;
+      touch-action: none;
+    }
+
+    /* 背景星空小羊層 */
+    .kaomoji-bg {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 1;
+      overflow: hidden;
+    }
+    .sheep-item {
+      position: absolute;
+      transform: translate(-50%, -50%) scale(var(--s, 1)) rotate(var(--r, 0deg));
+      opacity: var(--o, 0.22);
+      animation: sheepFloat var(--dur, 6s) ease-in-out infinite alternate;
+      animation-delay: var(--delay, 0s);
+      will-change: transform, opacity;
+    }
+    .sheep-art {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      font-family: ui-monospace, "Cascadia Mono", "Segoe UI Mono", "Noto Sans Mono CJK TC", "PingFang TC", monospace;
+      font-size: clamp(0.55rem, 1.3vw, 0.95rem);
+      line-height: 1.3;
+      letter-spacing: 0;
+      font-kerning: none;
+      font-variant-ligatures: none;
+      color: rgba(255, 240, 200, 0.9);
+      text-shadow: 0 0 14px rgba(255, 210, 120, 0.45);
+      white-space: pre;
+    }
+    .sheep-line {
+      display: block;
+      transform: translateX(calc(var(--dx, 0) * 1ch));
+    }
+    .star-item {
+      position: absolute;
+      color: rgba(255, 224, 130, 0.85);
+      text-shadow: 0 0 14px rgba(255, 210, 110, 0.7);
+      font-size: var(--size, 1.2rem);
+      transform: translate(-50%, -50%);
+      animation: starTwinkle var(--dur, 3s) ease-in-out infinite alternate;
+      animation-delay: var(--delay, 0s);
+    }
+
+    @keyframes sheepFloat {
+      from {
+        opacity: calc(var(--o, 0.22) * 0.6);
+        transform: translate(-50%, calc(-50% + 4px)) scale(var(--s, 1)) rotate(var(--r, 0deg));
+      }
+      to {
+        opacity: var(--o, 0.22);
+        transform: translate(-50%, calc(-50% - 6px)) scale(var(--s, 1)) rotate(var(--r, 0deg));
+      }
+    }
+    @keyframes starTwinkle {
+      from {
+        opacity: 0.2;
+      }
+      to {
+        opacity: 0.9;
+      }
+    }
+
+    canvas {
+      position: relative;
+      z-index: 2;
+      display: block;
+      width: 100vw;
+      height: 100vh;
+      cursor: crosshair;
+    }
+    .hud {
+      position: fixed;
+      inset: 0;
+      z-index: 3;
+      pointer-events: none;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 24px;
+    }
+    .banner {
+      text-align: center;
+      text-shadow: 0 4px 24px rgba(0, 0, 0, 0.65);
+    }
+    .banner h1 {
+      font-size: clamp(1.8rem, 4vw, 3.2rem);
+      letter-spacing: 0.12em;
+      font-weight: 700;
+    }
+    .wish {
+      margin-top: 6px;
+      font-size: clamp(1.2rem, 2.8vw, 2rem);
+      font-weight: 700;
+      letter-spacing: 0.18em;
+      color: #ffe599;
+      text-shadow: 0 0 18px rgba(255, 209, 102, 0.65);
+      animation: wishPulse 2.4s ease-in-out infinite alternate;
+    }
+    .wish.celebrating {
+      color: #ffd166;
+      transform: scale(1.08);
+    }
+    @keyframes wishPulse {
+      from { opacity: 0.82; }
+      to { opacity: 1; }
+    }
+    .countdown {
+      margin-top: 10px;
+      font-size: clamp(1.4rem, 3.2vw, 2.4rem);
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      color: #ffd166;
+      font-variant-numeric: tabular-nums;
+    }
+    .banner p {
+      margin-top: 8px;
+      font-size: 0.95rem;
+      color: rgba(255, 255, 255, 0.8);
+    }
+    .controls {
+      display: flex;
+      justify-content: center;
+      gap: 12px;
+      pointer-events: auto;
+    }
+    button {
+      background: rgba(255, 255, 255, 0.14);
+      backdrop-filter: blur(8px);
+      border: 1px solid rgba(255, 255, 255, 0.28);
+      color: #fff;
+      padding: 10px 18px;
+      border-radius: 999px;
+      font-size: 0.9rem;
+      cursor: pointer;
+      transition: transform 0.15s ease, background 0.2s ease;
+    }
+    button:hover {
+      background: rgba(255, 255, 255, 0.24);
+      transform: translateY(-1px);
+    }
+    button.active {
+      background: rgba(255, 195, 70, 0.32);
+      border-color: rgba(255, 215, 110, 0.8);
+    }
+  </style>
+</head>
+<body>
+  <div id="kaomojiBg" class="kaomoji-bg" aria-hidden="true"></div>
+  <canvas id="canvas"></canvas>
+
+  <div class="hud">
+    <div class="banner">
+      <h1 id="greeting">NEW YEAR COUNTDOWN</h1>
+      <div id="wish" class="wish">新年快樂!!</div>
+      <div id="countdown" class="countdown">載入中...</div>
+      <p>點擊或拖曳畫面施放煙火</p>
+    </div>
+    <div class="controls">
+      <button id="autoBtn" class="active">自動連發：開</button>
+      <button id="salvoBtn">來一發齊放</button>
+    </div>
+  </div>
+
+  <script>
+    // 目標跨年時間（若想測試歸零慶祝效果，可暫改為 Date.now() + 10000）
+    const TARGET_TIME = new Date("2027-01-01T00:00:00").getTime();
+    const MAX_PARTICLES = 2400;
+
+    // 逐行水平偏移（dx 單位為 ch，可依裝置字型微調正負值）
+    const SHEEP_LINES = [
+      { text: "          ,⌒ ⌒,   ﾒｪ…", dx: 0 },
+      { text: "       ｰᏊ  •̀ꈊ•́   Ꮚｰ ⌒⌒⌒ヽ", dx: 0 },
+      { text: "        （             ✲  ✲⌒", dx: 0 },
+      { text: "       （        ✲           ✲）", dx: 0 },
+      { text: "        ヽ ‿‿‿‿‿‿‿‿‿‿‿‿‿ ノ", dx: 0 },
+      { text: "           U  u         u    U", dx: 0 },
+        ];
+
+    const kaomojiBg = document.getElementById("kaomojiBg");
+    const canvas = document.getElementById("canvas");
+    const ctx = canvas.getContext("2d");
+    const autoBtn = document.getElementById("autoBtn");
+    const salvoBtn = document.getElementById("salvoBtn");
+    const greetingEl = document.getElementById("greeting");
+    const wishEl = document.getElementById("wish");
+    const countdownEl = document.getElementById("countdown");
+
+    let width = 0;
+    let height = 0;
+    let dpr = Math.min(window.devicePixelRatio || 1, 2);
+    let autoLaunch = true;
+    let lastAutoTime = 0;
+    let nextAutoInterval = 850;
+    let celebrated = false;
+    let isPointerDown = false;
+    let lastDragLaunch = 0;
+
+    const rockets = [];
+    const particles = [];
+    const palettes = [
+      ["#ff595e", "#ff924c", "#ffca3a"],
+      ["#4cc9f0", "#4895ef", "#b5179e"],
+      ["#80ed99", "#57cc99", "#ffd166"],
+      ["#ff70a6", "#ff9770", "#ffd670"],
+      ["#f72585", "#7209b7", "#4cc9f0"]
+    ];
+
+    function rand(min, max) {
+      return Math.random() * (max - min) + min;
+    }
+
+    function createSheepElement() {
+      const art = document.createElement("div");
+      art.className = "sheep-art";
+
+      SHEEP_LINES.forEach((line, lineIndex) => {
+        const row = document.createElement("div");
+        row.className = "sheep-line";
+        row.dataset.line = String(lineIndex);
+        row.style.setProperty("--dx", String(line.dx));
+        row.textContent = line.text;
+        art.appendChild(row);
+      });
+
+      return art;
+    }
+
+    // 產生隨機散落的半透明小羊與星星
+    function populateKaomojiBg() {
+      kaomojiBg.innerHTML = "";
+      const isMobile = window.innerWidth < 768;
+
+      const sheepSpots = isMobile
+        ? [
+            { x: 24, y: 36, s: 0.9, r: -6, o: 0.2 },
+            { x: 76, y: 48, s: 0.85, r: 7, o: 0.18 },
+            { x: 30, y: 74, s: 0.95, r: -4, o: 0.22 },
+            { x: 74, y: 80, s: 0.8, r: 5, o: 0.17 }
+          ]
+        : [
+            { x: 16, y: 32, s: 1.0, r: -7, o: 0.22 },
+            { x: 84, y: 30, s: 0.95, r: 6, o: 0.2 },
+            { x: 14, y: 74, s: 1.05, r: 4, o: 0.23 },
+            { x: 86, y: 72, s: 1.0, r: -5, o: 0.22 },
+            { x: 50, y: 76, s: 1.15, r: 0, o: 0.26 },
+            { x: 32, y: 52, s: 0.8, r: -3, o: 0.16 },
+            { x: 68, y: 50, s: 0.85, r: 4, o: 0.16 }
+          ];
+
+      sheepSpots.forEach((spot, idx) => {
+        const wrap = document.createElement("div");
+        wrap.className = "sheep-item";
+        wrap.style.left = `${spot.x}%`;
+        wrap.style.top = `${spot.y}%`;
+        wrap.style.setProperty("--s", spot.s);
+        wrap.style.setProperty("--r", `${spot.r}deg`);
+        wrap.style.setProperty("--o", spot.o);
+        wrap.style.setProperty("--dur", `${rand(4.5, 7.5).toFixed(2)}s`);
+        wrap.style.setProperty("--delay", `${(-idx * 0.8).toFixed(2)}s`);
+
+        wrap.appendChild(createSheepElement());
+        kaomojiBg.appendChild(wrap);
+      });
+
+      const starCount = isMobile ? 12 : 22;
+      for (let i = 0; i < starCount; i++) {
+        const star = document.createElement("span");
+        star.className = "star-item";
+        star.textContent = "⚝";
+        star.style.left = `${rand(5, 95).toFixed(1)}%`;
+        star.style.top = `${rand(6, 92).toFixed(1)}%`;
+        star.style.setProperty("--size", `${rand(0.75, 1.5).toFixed(2)}rem`);
+        star.style.setProperty("--dur", `${rand(2.2, 4.8).toFixed(2)}s`);
+        star.style.setProperty("--delay", `${(-rand(0, 4)).toFixed(2)}s`);
+        kaomojiBg.appendChild(star);
+      }
+    }
+
+    function pad2(n) {
+      return String(n).padStart(2, "0");
+    }
+
+    function updateCountdown() {
+      const diff = TARGET_TIME - Date.now();
+      if (diff <= 0) {
+        countdownEl.textContent = "00天 00:00:00";
+        greetingEl.textContent = "HAPPY NEW YEAR 2027";
+        wishEl.textContent = "新年快樂!!";
+        wishEl.classList.add("celebrating");
+        if (!celebrated) {
+          celebrated = true;
+          for (let i = 0; i < 4; i++) {
+            setTimeout(launchSalvo, i * 650);
+          }
+        }
+        return;
+      }
+
+      const totalSec = Math.floor(diff / 1000);
+      const days = Math.floor(totalSec / 86400);
+      const hours = Math.floor((totalSec % 86400) / 3600);
+      const mins = Math.floor((totalSec % 3600) / 60);
+      const secs = totalSec % 60;
+
+      countdownEl.textContent = `${days}天 ${pad2(hours)}:${pad2(mins)}:${pad2(secs)}`;
+    }
+
+    function resize() {
+      width = window.innerWidth;
+      height = window.innerHeight;
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.floor(width * dpr);
+      canvas.height = Math.floor(height * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      populateKaomojiBg();
+    }
+
+    function pickPalette() {
+      return palettes[Math.floor(Math.random() * palettes.length)];
+    }
+
+    class Rocket {
+      constructor(targetX, targetY) {
+        this.x = rand(width * 0.15, width * 0.85);
+        this.y = height + 10;
+        this.targetX = targetX ?? rand(width * 0.2, width * 0.8);
+        this.targetY = targetY ?? rand(height * 0.15, height * 0.5);
+        const angle = Math.atan2(this.targetY - this.y, this.targetX - this.x);
+        const speed = rand(8.5, 12.5);
+        this.vx = Math.cos(angle) * speed;
+        this.vy = Math.sin(angle) * speed;
+        this.palette = pickPalette();
+        this.trail = [];
+      }
+
+      update() {
+        this.trail.push({ x: this.x, y: this.y });
+        if (this.trail.length > 6) this.trail.shift();
+
+        this.x += this.vx;
+        this.y += this.vy;
+        this.vy += 0.12;
+
+        const reachedTarget =
+          this.y <= this.targetY ||
+          (this.vy >= -1.2 && this.y < height * 0.65);
+
+        if (reachedTarget) {
+          explode(this.x, this.y, this.palette);
+          return false;
+        }
+        return true;
+      }
+
+      draw() {
+        ctx.strokeStyle = this.palette[0];
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        for (let i = 0; i < this.trail.length; i++) {
+          const pt = this.trail[i];
+          if (i === 0) ctx.moveTo(pt.x, pt.y);
+          else ctx.lineTo(pt.x, pt.y);
+        }
+        ctx.lineTo(this.x, this.y);
+        ctx.stroke();
+      }
+    }
+
+    class Particle {
+      constructor(x, y, color, speed, angle) {
+        this.x = x;
+        this.y = y;
+        this.vx = Math.cos(angle) * speed;
+        this.vy = Math.sin(angle) * speed;
+        this.color = color;
+        this.alpha = 1;
+        this.decay = rand(0.012, 0.024);
+        this.gravity = 0.085;
+        this.friction = 0.985;
+        this.size = rand(1.8, 3.4);
+      }
+
+      update() {
+        this.vx *= this.friction;
+        this.vy = this.vy * this.friction + this.gravity;
+        this.x += this.vx;
+        this.y += this.vy;
+        this.alpha -= this.decay;
+        return this.alpha > 0;
+      }
+
+      draw() {
+        ctx.globalAlpha = Math.max(this.alpha, 0);
+        ctx.fillStyle = this.color;
+        ctx.beginPath();
+        ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    function explode(x, y, palette) {
+      const available = MAX_PARTICLES - particles.length;
+      if (available <= 0) return;
+
+      const count = Math.min(available, Math.floor(rand(65, 110)));
+      for (let i = 0; i < count; i++) {
+        const angle = (Math.PI * 2 * i) / count + rand(-0.08, 0.08);
+        const speed = rand(1.8, 7.2);
+        const color = palette[i % palette.length];
+        particles.push(new Particle(x, y, color, speed, angle));
+      }
+    }
+
+    function launchSalvo() {
+      for (let i = 0; i < 6; i++) {
+        setTimeout(() => {
+          rockets.push(new Rocket(rand(width * 0.2, width * 0.8), rand(height * 0.15, height * 0.45)));
+        }, i * 140);
+      }
+    }
+
+    function loop(timestamp) {
+      ctx.globalCompositeOperation = "destination-out";
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = "rgba(0, 0, 0, 0.22)";
+      ctx.fillRect(0, 0, width, height);
+
+      if (autoLaunch && timestamp - lastAutoTime > nextAutoInterval) {
+        rockets.push(new Rocket());
+        lastAutoTime = timestamp;
+        nextAutoInterval = rand(550, 1150);
+      }
+
+      ctx.globalCompositeOperation = "lighter";
+
+      for (let i = rockets.length - 1; i >= 0; i--) {
+        if (!rockets[i].update()) {
+          rockets.splice(i, 1);
+        } else {
+          rockets[i].draw();
+        }
+      }
+
+      for (let i = particles.length - 1; i >= 0; i--) {
+        if (!particles[i].update()) {
+          particles.splice(i, 1);
+        } else {
+          particles[i].draw();
+        }
+      }
+
+      requestAnimationFrame(loop);
+    }
+
+    canvas.addEventListener("pointerdown", (e) => {
+      isPointerDown = true;
+      lastDragLaunch = performance.now();
+      rockets.push(new Rocket(e.clientX, e.clientY));
+    });
+
+    canvas.addEventListener("pointermove", (e) => {
+      if (!isPointerDown) return;
+      const now = performance.now();
+      if (now - lastDragLaunch > 110) {
+        lastDragLaunch = now;
+        rockets.push(new Rocket(e.clientX, e.clientY));
+      }
+    });
+
+    window.addEventListener("pointerup", () => {
+      isPointerDown = false;
+    });
+
+    window.addEventListener("pointercancel", () => {
+      isPointerDown = false;
+    });
+
+    autoBtn.addEventListener("click", () => {
+      autoLaunch = !autoLaunch;
+      autoBtn.classList.toggle("active", autoLaunch);
+      autoBtn.textContent = autoLaunch ? "自動連發：開" : "自動連發：關";
+    });
+
+    salvoBtn.addEventListener("click", launchSalvo);
+
+    window.addEventListener("resize", resize);
+    resize();
+    updateCountdown();
+    setInterval(updateCountdown, 1000);
+    launchSalvo();
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>
